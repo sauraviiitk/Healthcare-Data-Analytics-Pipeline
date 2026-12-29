@@ -23,6 +23,7 @@ TWO KINDS OF GATEKEEPER EMAILS (don't confuse them):
                          quarantine.
 ============================================================================
 """
+import os
 from datetime import datetime, timedelta
 from airflow import DAG
 from airflow.operators.bash import BashOperator
@@ -30,7 +31,7 @@ from airflow.operators.trigger_dagrun import TriggerDagRunOperator
 
 # Paths inside the Airflow container (mapped from your project by docker-compose)
 PROJECT = "/opt/airflow/project"
-ALERT_EMAIL = "priyankapandey000111@gmail.com"   # who receives DAG-crash alerts
+ALERT_EMAIL = os.environ.get("ALERT_EMAIL", "")   # who receives DAG-crash alerts
 
 
 def _snowflake_session():
