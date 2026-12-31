@@ -18,7 +18,7 @@
 --
 -- WHY dbt owns Silver/Gold/Snapshots:
 --   dbt writes the SQL that builds those tables, so it must CREATE them itself.
---   Never hand-build STAGING/MARTS/SNAPSHOTS tables — dbt does it on `dbt run`.
+--   Never hand-build STAGING/MARTS/SNAPSHOTS tables — dbt does it on `dbt build`.
 --
 -- THE SEEDS (doctors, hospitals, insurers) ALSO come from dbt:
 --   They live as CSVs in the dbt project's seeds/ folder and load into RAW via
@@ -30,11 +30,11 @@
 --   (run these in a terminal, inside the dbt project folder)
 --     dbt deps        -- install any packages
 --     dbt seed        -- load doctors/hospitals/insurers into RAW
---     dbt run         -- build STAGING (Silver) → MARTS (Gold) → SNAPSHOTS
+--     dbt build --exclude-resource-type seed  -- build + test STAGING, MARTS and SNAPSHOTS
 --     dbt test        -- run all data quality tests
 --
 -- ----------------------------------------------------------------------------
--- AFTER THE FIRST `dbt run`, APPLY THE GOLD STAR-SCHEMA KEYS:
+-- AFTER THE FIRST `dbt build`, APPLY THE GOLD STAR-SCHEMA KEYS:
 -- ----------------------------------------------------------------------------
 --   Run the separate script  add_star_schema_keys.sql  in Snowsight.
 --   It declares the 5 primary keys + 8 foreign keys so Power BI / Cortex

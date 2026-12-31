@@ -7,7 +7,7 @@ WHAT THIS FILE DOES:
   is uploaded to an S3 "incoming" folder. This script checks each file
   BEFORE it is allowed into the database:
 
-     read the file's columns  ->  run 12 quality checks
+     read the file's columns  ->  run 10 quality checks
         PASS  ->  load the data into the RAW table  ->  archive the file to "processed"
         FAIL  ->  move the file to "quarantine"  +  send an alert email  +  log it
 
@@ -190,7 +190,7 @@ def col_ref(header, name):
 
 
 def run_checks(session, file_name, header, cfg):
-    """Run the 12 quality checks on the temp copy of the file, grouped in 3 tiers:
+    """Run the 10 quality checks on the temp copy of the file, grouped in 3 tiers:
          GATE (3)      - must pass or the file is rejected immediately
          THRESHOLD (5) - data-quality limits (nulls, types, duplicates, categories)
          ADVISORY (2)  - warnings only, do not block the load
@@ -253,14 +253,14 @@ def run_checks(session, file_name, header, cfg):
                f"invalid values={bad_cat}"))
 
     # ---- ADVISORY tier: warnings only (do NOT block the load). ----
-    # 11. fully duplicate rows
+    # 9. fully duplicate rows
     all_refs = ",".join([f"C{i}" for i in range(len(header))])
     dupe_rows = session.sql(
         "SELECT COUNT(*) c FROM (SELECT *, COUNT(*) OVER "
         f"(PARTITION BY {all_refs}) n FROM GK_TEMP_RAW) WHERE n > 1").collect()[0]["C"]
     R(DQResult("duplicate_rows", "ADVISORY", dupe_rows == 0, f"dup rows={dupe_rows}"))
 
-    # 12. dates fall within the allowed range
+    # 10. dates fall within the allowed range
     dref = col_ref(header, cfg["date_column"])
     bad_date = session.sql(
         f"SELECT COUNT(*) c FROM GK_TEMP_RAW WHERE TRY_TO_DATE({dref}) "
@@ -356,7 +356,7 @@ def main():
     """The orchestrator — runs the whole gatekeeper, file by file:
          1. connect to Snowflake
          2. list the files waiting in the incoming folder
-         3. for each file: read header -> load to temp -> run 12 checks -> log checks
+         3. for each file: read header -> load to temp -> run 10 checks -> log checks
          4. decide: PASS -> load + archive + log;  FAIL -> quarantine + email + log
          5. if any file was quarantined, raise an error at the end so Airflow
             marks the run for attention."""

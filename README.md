@@ -11,7 +11,7 @@ queryable through dashboards and AI chat.
 Three healthcare datasets — **patient admissions, treatment records, and
 insurance claims** — land as CSV files in cloud storage. The pipeline then:
 
-1. **Validates** every file before loading (12 quality checks — bad files are
+1. **Validates** every file before loading (10 quality checks — bad files are
    quarantined and an alert email is sent).
 2. **Loads** good data into a layered "medallion" warehouse (Bronze → Silver → Gold).
 3. **Transforms** it into a clean **star schema** ready for analytics.
@@ -45,9 +45,9 @@ logging and alerting, no manual steps.
                                           │ runs on schedule
                                           ▼
    ┌──────────┐     ┌──────────────┐     ┌─────────┐     ┌──────────┐     ┌──────────┐
-   │  AWS S3  │ ──▶ │  Gatekeeper  │ ──▶ │   RAW   │ ──▶ │ STAGING  │ ──▶ │  MARTS   │
+   │ S3/Stage │ ──▶ │  Gatekeeper  │ ──▶ │   RAW   │ ──▶ │ STAGING  │ ──▶ │  MARTS   │
    │ incoming │     │  (Snowpark)  │     │ Bronze  │     │  Silver  │     │   Gold   │
-   │ processed│     │  12 checks   │     │ (landed)│     │ (cleaned)│     │  (star)  │
+   │ processed│     │  10 checks   │     │ (landed)│     │ (cleaned)│     │  (star)  │
    │quarantine│     │ validate→load│     └─────────┘     └──────────┘     └────┬─────┘
    └──────────┘     └──────┬───────┘                                           │
                           │ bad file                                           ▼
@@ -84,11 +84,35 @@ logging and alerting, no manual steps.
 
 ---
 
+## 📸 Screenshots
+
+**Claimed vs approved amount by quarter** (`FCT_CLAIMS` joined to `DIM_DATE`, sample data)
+
+![Claimed vs approved amount by quarter](screenshots/Claims%20Chart.png)
+
+**Audit log**: three files loaded, one bad file quarantined with no rows loaded
+
+![Audit log](screenshots/Audit%20Log.png)
+
+**Gold star schema tables in Snowflake**
+
+![Gold tables](screenshots/Gold%20Tables.png)
+
+**Cortex agent example questions**
+
+![Agent example questions](screenshots/Agent%20Example%20Questions.png)
+
+> The semantic view (`setup/01_semantic_view.sql`) was tested with SQL. The Cortex agent is
+> configured but has not been run in this account, because Snowflake blocks its AI features on
+> the trial account used here.
+
+---
+
 ## 🛠️ Tools used
 
 | Tool | Role in the project |
 |---|---|
-| **AWS S3** | Cloud storage — where source files land (incoming / processed / quarantine) |
+| **Snowflake stages / AWS S3** | Where source files land (incoming / processed / quarantine). The quickstart uses Snowflake internal stages; the original setup uses AWS S3 |
 | **Snowflake** | Cloud data warehouse — stores all layers (Bronze/Silver/Gold/Audit) |
 | **Snowpark (Python)** | Runs the "gatekeeper" validation before any data is loaded |
 | **dbt Core** | Builds & tests the Silver and Gold layers (SQL transformations + data tests) |
@@ -126,7 +150,13 @@ Healthcare_Analytics/
 
 ---
 
-## ❄️ Snowflake setup — run these in order
+## ❄️ Snowflake setup
+
+**Quickstart (no AWS account needed):** run `setup/00_quickstart_snowflake.sql`. It replaces
+scripts 01–06 below and uses Snowflake internal stages instead of S3. Then run
+`setup/run_pipeline.ps1` to load the sample data (3 files × 50,000 rows) and build everything.
+
+**Full setup with AWS S3 — run these in order:**
 
 This folder (`snowflake_setup/`) builds the entire Snowflake side from scratch.
 A new person can run these top to bottom and end up with a working warehouse,
@@ -159,11 +189,13 @@ Then, from the dbt project folder in a terminal:
 ```bash
 dbt deps     # install packages
 dbt seed     # load doctors / hospitals / insurers into RAW
-dbt run      # build Silver → Gold → Snapshots
-dbt test     # run all data-quality tests
+dbt build --exclude-resource-type seed   # Silver, Gold, snapshot and tests, in dependency order
 ```
 
-8. **08_add_star_schema_keys.sql** — run in Snowsight AFTER the first `dbt run`
+Use `dbt build` for the first run, not `dbt run`: `dim_doctor_history` reads the
+`scd_doctors` snapshot, and `dbt run` does not create snapshots.
+
+8. **08_add_star_schema_keys.sql** — run in Snowsight AFTER the first `dbt build`
    to declare the Gold primary/foreign keys (for Power BI / Cortex auto-joins).
    Re-run it after any `dbt run --full-refresh`.
 
@@ -175,12 +207,12 @@ dbt test     # run all data-quality tests
 - **Database > Schema > Table** = folder > sub-folder > data
 - **Role** = a job badge that owns objects and gets only the permissions it needs
 - **Storage integration** = secure handshake to S3 (no AWS keys in SQL)
-- **Stage** = a pointer to an S3 folder
+- **Stage** = a file landing area: Snowflake internal storage, or a pointer to an S3 folder
 - **File format** = how to read the CSV
 - **RAW tables** = exact copies of source data (Bronze)
 - **Audit tables** = the pipeline's flight recorder
 - **Email integration** = lets Snowflake send alert emails
-- **Gatekeeper** = validates every file (12 checks) before loading; quarantines bad ones
+- **Gatekeeper** = validates every file (10 checks) before loading; quarantines bad ones
 - **Seeds** = small reference CSVs loaded as tables (doctors, hospitals, insurers)
 - **Snapshots** = track dimension changes over time (SCD2 — e.g. a doctor's seniority history)
 - **Star schema** = facts in the middle, dimensions around them — the BI-friendly model
@@ -189,7 +221,7 @@ dbt test     # run all data-quality tests
 
 ## 🔁 Daily operation
 
-1. A file is dropped into **S3 `incoming/`**.
+1. A file is dropped into the **incoming** stage (S3 `incoming/` in the AWS setup).
 2. The **gatekeeper** (run by Airflow every 10 min) validates it:
    - ✅ passes → loaded into RAW, file moved to `processed/`
    - ❌ fails → moved to `quarantine/`, **alert email sent**, logged in AUDIT
