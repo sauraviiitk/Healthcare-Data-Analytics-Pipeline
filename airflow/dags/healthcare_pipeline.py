@@ -173,7 +173,7 @@ def send_failure_email(context):
 
 # Default settings applied to every task in this DAG.
 default_args = {
-    "owner": "priyanka",
+    "owner": "saurav",
     "retries": 1,                               # retry once before failing
     "retry_delay": timedelta(minutes=2),
     "on_failure_callback": send_failure_email,   # call the handler above on failure

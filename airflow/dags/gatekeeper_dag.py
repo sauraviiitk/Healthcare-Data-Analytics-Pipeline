@@ -15,7 +15,7 @@ WHAT THIS FILE DOES:
   script and then triggers the next pipeline.
 
 TWO KINDS OF GATEKEEPER EMAILS (don't confuse them):
-  1) QUARANTINE email  - sent by gatekeeper.py when a FILE fails the 12 checks.
+  1) QUARANTINE email  - sent by gatekeeper.py when a FILE fails the 10 checks.
                          This is normal operation (bad data was caught).
   2) DAG-FAILURE email - sent by THIS file (below) only when the gatekeeper
                          TASK ITSELF crashes (e.g. Snowflake unreachable, bad
@@ -72,7 +72,7 @@ def send_failure_email(context):
         "gatekeeper_validate":
             "The gatekeeper worker itself failed to run (e.g. Snowflake unreachable, "
             "bad credentials, or a script error). This is NOT a file quarantine - "
-            "if a file had failed the 12 checks you'd get a QUARANTINE email instead.",
+            "if a file had failed the 10 checks you'd get a QUARANTINE email instead.",
         "trigger_healthcare_pipeline":
             "Failed to trigger the downstream healthcare_pipeline transform DAG.",
     }.get(task_id, "A gatekeeper task failed.")
@@ -114,7 +114,7 @@ def send_failure_email(context):
 
 # Default settings applied to every task in this DAG.
 default_args = {
-    "owner": "priyanka",
+    "owner": "saurav",
     "retries": 1,                              # retry once before failing
     "retry_delay": timedelta(minutes=2),
     "on_failure_callback": send_failure_email,  # call the handler above on a crash
